@@ -1,0 +1,70 @@
+# Dolce Noia
+
+*Less smartphone. More you.*
+
+## Why Dolce Noia
+Most smartphones are built to keep you scrolling. Feeds, browsers and endless apps compete for your attention, and the useful parts of the phone get buried under the distracting ones.
+
+Dolce Noia keeps the useful parts and removes the rest. You can still call and text, keep your contacts and calendar, jot a note, find your way, take and look back at photos, listen to music, set an alarm, turn on the flashlight, do quick math, and ask an AI assistant when you need information. There's nothing to scroll and nothing new to download on impulse.
+
+*Dolce noia* is Italian for "sweet boredom." Once the feeds are gone, the phone gets a little boring, and that's the point. There's no reason to keep it in your hand, so it goes back in your pocket and you get your time, and the people around you, back.
+
+It's for anyone who wants a phone that works as a tool rather than a time sink: people cutting back on screen time, parents setting up a first phone, or anyone who has tried a "dumbphone" and missed maps and a good camera. You keep your existing Android phone. Dolce Noia just changes what it can do.
+
+## What it does
+Dolce Noia turns any Android 9+ phone into a minimal phone. Only these apps can run:
+
+| Always allowed | Pick one |
+|---|---|
+| Phone, Messages, Contacts, Camera, Clock, Calculator, Google Maps, Google Photos, Google Calendar, Google Keep, Settings, plus a flashlight | **AI:** Claude, Gemini or Grok |
+| | **Music:** Spotify or YouTube Music |
+
+There is no browser, no Play Store and no other apps. A PIN-protected admin screen lets you change your picks, install updates, or turn the lockdown off.
+
+## How it works
+- **Launcher.** Dolce Noia replaces the home screen with a 3×4 grid of icons, a large clock, and a flashlight button and Settings gear in the top corner. Tap the clock to open the Clock app.
+- **Device owner + lock-task mode.** Android's built-in kiosk system blocks every app that isn't on the allowlist. Links that try to open a browser or the Play Store just don't open.
+- **Admin mode.** Long-press the clock, then enter your PIN.
+
+## 1. Build it
+1. Install [Android Studio](https://developer.android.com/studio).
+2. Choose **File → Open** and select this project folder. Let Gradle sync; Studio downloads everything it needs.
+3. Choose **Build → Build APK(s)**. The APK ends up in `app/build/outputs/apk/debug/`.
+
+Or from a terminal (needs JDK 17–21 and the Android SDK, with `ANDROID_HOME` or `local.properties` pointing at it):
+```
+./gradlew assembleDebug testDebugUnitTest
+```
+
+## 2. Install on a phone (one time, needs a computer)
+Android allows device-owner apps only on a phone with **no accounts on it yet**.
+
+1. Factory-reset the phone. During setup, **skip Google sign-in**.
+2. Turn on Developer options (tap **Settings → About → Build number** 7 times), then turn on **USB debugging**.
+3. Connect the phone to your computer and run:
+   ```
+   adb install app-debug.apk
+   adb shell dpm set-device-owner com.dolcenoia.launcher/.AdminReceiver
+   ```
+4. Open Dolce Noia and set it as the home app.
+5. On the setup screen:
+   - Use **Open Settings** to sign into your Google account and Wi-Fi.
+   - Pick your AI app and your music app, and install them if needed.
+   - Install Maps, Photos, Contacts, Calendar and Keep if they're missing.
+   - Set a PIN.
+6. Tap **Lock it down**.
+
+## Admin mode (long-press the clock)
+After 5 wrong PINs in a row, PIN entry pauses for 30 seconds, doubling with each further miss up to 15 minutes. Restarting the phone doesn't skip the wait.
+
+- Switch your AI or music app. Only one of each can be picked.
+- Open the Play Store temporarily for installs and updates. Access ends when you go back home.
+- Change your PIN.
+- **Exit lockdown**, or **Remove Dolce Noia completely** so it can be uninstalled.
+
+## Notes and known gaps
+- **Untested on real hardware.** Expect small fixes for specific phone brands. Samsung in particular uses its own in-call and contacts apps; see `AppCatalog.SYSTEM_SUPPORT`.
+- Background app updates still run normally.
+- Settings is always available (gear icon). Apps opened from inside Settings are still blocked.
+- The AI app's web search is the one way left to get information from the web. That's by design.
+- Package names live in `AppCatalog.kt`. Edit them there if an app's ID changes.
