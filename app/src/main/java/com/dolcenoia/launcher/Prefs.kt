@@ -25,6 +25,21 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("kiosk", false)
         set(v) = sp.edit().putBoolean("kiosk", v).apply()
 
+    /** The core apps saved at lock time (see [Kiosk.enable]); null when not locked down. */
+    var coreApps: CoreApps?
+        get() = sp.getString("coreApps", null)?.split('|')?.takeIf { it.size == 6 }?.let { p ->
+            fun at(i: Int) = p[i].ifEmpty { null }
+            CoreApps(at(0), at(1), at(2), at(3), at(4), p[5])
+        }
+        set(v) = sp.edit().putString("coreApps", v?.run {
+            listOf(dialer, sms, camera, clock, calculator, settings).joinToString("|") { it.orEmpty() }
+        }).apply()
+
+    /** Apps this app suspended for the lockdown, so they can all be restored. */
+    var suspendedPackages: Set<String>
+        get() = sp.getStringSet("suspended", null)?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("suspended", v).apply()
+
     val hasPin: Boolean get() = sp.contains("pinHash")
 
     fun setPin(pin: String) {
@@ -45,9 +60,11 @@ class Prefs(context: Context) {
             sp.edit().putInt(FAILS, 0).apply()
         } else {
             val fails = sp.getInt(FAILS, 0) + 1
+            val wait = lockoutMillis(fails)
             sp.edit()
                 .putInt(FAILS, fails)
-                .putLong(LOCK_UNTIL, SystemClock.elapsedRealtime() + lockoutMillis(fails))
+                .putLong(LOCK_UNTIL, SystemClock.elapsedRealtime() + wait)
+                .putLong(LOCK_LEFT, wait)
                 .putInt(LOCK_BOOT, bootCount())
                 .apply()
         }
@@ -56,19 +73,21 @@ class Prefs(context: Context) {
 
     /**
      * How long until the next PIN try is allowed (0 = now). Uses the uptime clock so changing the
-     * time in Settings doesn't skip the wait, and a reboot restarts the wait rather than clearing it.
+     * time in Settings doesn't skip the wait. Uptime restarts at boot, so each check also saves the
+     * time left, and after a reboot the wait carries on from there instead of being skipped.
      */
     fun pinWaitMillis(): Long {
         val wait = lockoutMillis(sp.getInt(FAILS, 0))
         if (wait == 0L) return 0
         val now = SystemClock.elapsedRealtime()
-        var until = sp.getLong(LOCK_UNTIL, 0)
         val boot = bootCount()
-        if (sp.getInt(LOCK_BOOT, -1) != boot) {
-            until = now + wait
-            sp.edit().putLong(LOCK_UNTIL, until).putInt(LOCK_BOOT, boot).apply()
+        val left = if (sp.getInt(LOCK_BOOT, -1) == boot) sp.getLong(LOCK_UNTIL, 0) - now
+                   else sp.getLong(LOCK_LEFT, wait)   // rebooted: resume from the last time left seen
+        val clamped = left.coerceIn(0, wait)
+        if (clamped != sp.getLong(LOCK_LEFT, -1) || sp.getInt(LOCK_BOOT, -1) != boot) {
+            sp.edit().putLong(LOCK_UNTIL, now + clamped).putLong(LOCK_LEFT, clamped).putInt(LOCK_BOOT, boot).apply()
         }
-        return (until - now).coerceIn(0, wait)
+        return clamped
     }
 
     private fun bootCount(): Int = Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, 0)
@@ -85,6 +104,7 @@ class Prefs(context: Context) {
         private const val FAILS = "pinFails"
         private const val LOCK_UNTIL = "pinLockUntil"
         private const val LOCK_BOOT = "pinLockBoot"
+        private const val LOCK_LEFT = "pinLockLeft"
         const val FREE_TRIES = 5
         private const val FIRST_LOCKOUT_MS = 30_000L
         private const val MAX_LOCKOUT_MS = 15 * 60_000L

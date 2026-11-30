@@ -20,10 +20,23 @@ class Kiosk(private val context: Context) {
         get() = context.getSystemService(ActivityManager::class.java)
             .lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
 
-    /** Sets which apps may run. [extra] is used for a temporary PIN-approved app (Play Store, Settings). */
+    /**
+     * Restrictions held while locked down. Settings stays reachable from the gear, so without these
+     * anyone could erase the phone (removing the lockdown) or turn on USB debugging and end
+     * lock-task mode from a computer. [disable] lifts them all.
+     */
+    private val restrictions = listOfNotNull(
+        UserManager.DISALLOW_SAFE_BOOT,                // safe mode would bypass the launcher
+        UserManager.DISALLOW_ADD_USER,
+        UserManager.DISALLOW_FACTORY_RESET,
+        UserManager.DISALLOW_DEBUGGING_FEATURES.takeUnless { BuildConfig.KEEP_ADB_WHILE_LOCKED },
+    )
+
+    /** Sets which apps may run. [extra] is used for a temporary PIN-approved app (the Play Store). */
     fun applyAllowlist(prefs: Prefs, extra: List<String> = emptyList()) {
         if (!isDeviceOwner) return
-        dpm.setLockTaskPackages(admin, AppCatalog.allowlist(context, prefs, extra).toTypedArray())
+        val allowed = AppCatalog.allowlist(context, prefs, extra)
+        dpm.setLockTaskPackages(admin, allowed.toTypedArray())
         dpm.setLockTaskFeatures(
             admin,
             DevicePolicyManager.LOCK_TASK_FEATURE_HOME or          // home button -> this launcher
@@ -33,6 +46,38 @@ class Kiosk(private val context: Context) {
                 DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or // power menu
                 DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD       // normal lock screen
         )
+        if (prefs.kioskEnabled) suspendOthers(prefs, allowed)
+    }
+
+    /**
+     * Lock-task mode only checks which app a task belongs to, so an allowed app can still show a
+     * screen from another app inside its own task: Claude, Maps or a Keep note opening a link in a
+     * Chrome Custom Tab, for example. Suspending every other app (and every browser) closes that gap.
+     * Suspended apps stay installed, keep their data and come back when the lockdown is lifted.
+     */
+    private fun suspendOthers(prefs: Prefs, allowed: List<String>) {
+        val target = AppCatalog.packagesToSuspend(context, allowed)
+        val release = prefs.suspendedPackages - target
+        val failed = try {
+            if (release.isNotEmpty()) dpm.setPackagesSuspended(admin, release.toTypedArray(), false)
+            // Some system pieces can't be suspended (the default dialer, the installer, ...); the system says which.
+            if (target.isNotEmpty()) dpm.setPackagesSuspended(admin, target.toTypedArray(), true).toSet() else emptySet()
+        } catch (_: Exception) { target }
+        prefs.suspendedPackages = target - failed
+    }
+
+    private fun releaseSuspended(prefs: Prefs) {
+        val suspended = prefs.suspendedPackages
+        if (suspended.isNotEmpty()) {
+            try { dpm.setPackagesSuspended(admin, suspended.toTypedArray(), false) } catch (_: Exception) {}
+        }
+        prefs.suspendedPackages = emptySet()
+    }
+
+    /** Re-reads the phone's default Phone, Messages, Camera, Clock and Calculator apps (admin only). */
+    fun redetectCoreApps(prefs: Prefs) {
+        prefs.coreApps = AppCatalog.detectCoreApps(context)
+        applyAllowlist(prefs)
     }
 
     /** One-time hardening when the user taps "Lock it down". */
@@ -43,8 +88,10 @@ class Kiosk(private val context: Context) {
             addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT)
         }
         dpm.addPersistentPreferredActivity(admin, homeFilter, ComponentName(context, MainActivity::class.java))
-        dpm.addUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT) // safe mode would bypass the launcher
-        dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+        restrictions.forEach { dpm.addUserRestriction(admin, it) }
+        // Fix the core apps now: the defaults can be changed in Settings, and following them
+        // would let any app in by being made the default Phone or Messages app.
+        prefs.coreApps = AppCatalog.detectCoreApps(context)
         prefs.kioskEnabled = true
         applyAllowlist(prefs)
         activity.startLockTask()
@@ -53,14 +100,16 @@ class Kiosk(private val context: Context) {
     /** Leaves lockdown but keeps the app installed as device owner. Undoes everything [enable] did. */
     fun disable(activity: Activity, prefs: Prefs) {
         prefs.kioskEnabled = false
+        prefs.coreApps = null
         if (isLocked) activity.stopLockTask()
         if (!isDeviceOwner) return
         // MainActivity is lockTaskMode="if_whitelisted": while this app stays on the lock-task list,
         // the next reboot or home relaunch would put the phone straight back into lockdown.
         dpm.setLockTaskPackages(admin, emptyArray())
+        releaseSuspended(prefs)
         dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)
-        dpm.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
-        dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+        // Clear the debugging one too even when this build keeps adb, in case an earlier build set it.
+        (restrictions + UserManager.DISALLOW_DEBUGGING_FEATURES).forEach { dpm.clearUserRestriction(admin, it) }
     }
 
     /** Fully removes the app's control so it can be uninstalled. Cannot be undone without adb. */

@@ -1,5 +1,6 @@
 package com.dolcenoia.launcher
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -10,10 +11,19 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.Telephony
 import android.telecom.TelecomManager
+import android.view.inputmethod.InputMethodManager
 
 /** An app the user can pick from a "choose one" group. */
 /** [short] is the name shown under the home-screen icon. */
 data class Choice(val id: String, val label: String, val packageName: String, val short: String = label)
+
+/** The phone's own apps behind the core tiles. Saved at lock time so later changes in Settings can't swap them. */
+data class CoreApps(
+    val dialer: String?, val sms: String?, val camera: String?,
+    val clock: String?, val calculator: String?, val settings: String,
+) {
+    val packages: List<String> get() = listOfNotNull(dialer, sms, camera, clock, calculator, settings)
+}
 
 object AppCatalog {
 
@@ -45,6 +55,7 @@ object AppCatalog {
         "com.android.incallui",                // in-call screen (AOSP)
         "com.samsung.android.incallui",        // in-call screen (Samsung)
         "com.android.phone",
+        "com.android.stk",                     // SIM toolkit: carrier SIM menus and alerts
         "com.google.android.gms",              // Google sign-in / location dialogs for Maps & Photos
         "com.google.android.permissioncontroller",
         "com.android.permissioncontroller",
@@ -128,6 +139,54 @@ object AppCatalog {
             .setPackage(PLAY_STORE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    fun detectCoreApps(context: Context) = CoreApps(
+        dialer = dialerPackage(context),
+        sms = smsPackage(context),
+        camera = cameraPackage(context),
+        clock = clockPackage(context),
+        calculator = calculatorPackage(context),
+        settings = settingsPackage(context),
+    )
+
+    /** Every app with a web-browser activity or a Custom Tabs service: a way onto the open web. */
+    private fun browserPackages(context: Context): Set<String> {
+        val pm = context.packageManager
+        val pages = listOf("http", "https").flatMap { scheme ->
+            pm.queryIntentActivities(
+                Intent(Intent.ACTION_VIEW, Uri.parse("$scheme://example.com")).addCategory(Intent.CATEGORY_BROWSABLE),
+                PackageManager.MATCH_ALL,
+            ).map { it.activityInfo.packageName }
+        }
+        val tabs = pm.queryIntentServices(Intent(CUSTOM_TABS_SERVICE), 0).map { it.serviceInfo.packageName }
+        return (pages + tabs).toSet()
+    }
+
+    private const val CUSTOM_TABS_SERVICE = "android.support.customtabs.action.CustomTabsService"
+
+    /**
+     * Apps to suspend during lockdown: everything with a home-screen icon, plus every browser,
+     * except what's allowed. The keyboard, accessibility services and file pickers are spared:
+     * allowed apps open those inside their own screens, and none of them leads to the web.
+     */
+    fun packagesToSuspend(context: Context, allowed: Collection<String>): Set<String> {
+        val pm = context.packageManager
+        val launchable = pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL,
+        ).map { it.activityInfo.packageName }
+        val browsers = browserPackages(context)
+        val keyboards = context.getSystemService(InputMethodManager::class.java)
+            ?.enabledInputMethodList?.map { it.packageName }.orEmpty()
+        val accessibility = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')?.mapNotNull { ComponentName.unflattenFromString(it)?.packageName }.orEmpty()
+        val pickers = listOf(Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT).flatMap { action ->
+            pm.queryIntentActivities(
+                Intent(action).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PackageManager.MATCH_ALL,
+            ).map { it.activityInfo.packageName }
+        }
+        val spared = allowed.toSet() + context.packageName + keyboards + accessibility + (pickers.toSet() - browsers)
+        return (launchable + browsers).toSet() - spared
+    }
+
     /**
      * Every package allowed to run while the phone is locked down.
      *
@@ -137,13 +196,10 @@ object AppCatalog {
      * installed later (e.g. Maps from the Play Store) is already allowed.
      */
     fun allowlist(context: Context, prefs: Prefs, extra: List<String> = emptyList()): List<String> {
+        // Phone, Messages, Camera, Clock (also lets alarms ring full-screen), Calculator, Settings (the gear).
+        val coreApps = (prefs.coreApps ?: detectCoreApps(context)).packages
         val core = listOfNotNull(
             context.packageName,
-            dialerPackage(context),
-            smsPackage(context),
-            cameraPackage(context),
-            clockPackage(context),       // also lets alarms ring and show their full-screen alert
-            calculatorPackage(context),
             MAPS,
             PHOTOS,
             CONTACTS,
@@ -151,8 +207,7 @@ object AppCatalog {
             KEEP,
             AI_CHOICES.find { it.id == prefs.aiChoice }?.packageName,
             MUSIC_CHOICES.find { it.id == prefs.musicChoice }?.packageName,
-            settingsPackage(context),    // always available via the gear icon
         )
-        return (core + SYSTEM_SUPPORT + extra).distinct()
+        return (core + coreApps + SYSTEM_SUPPORT + extra).distinct()
     }
 }

@@ -14,6 +14,10 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"
+        // Developer testing only: ./gradlew -PkeepAdbWhileLocked=true ... leaves USB debugging usable
+        // during lockdown. Never ship a build with this on: adb can end lock-task mode.
+        val keepAdb = (project.findProperty("keepAdbWhileLocked") as String?)?.toBoolean() ?: false
+        buildConfigField("boolean", "KEEP_ADB_WHILE_LOCKED", keepAdb.toString())
     }
     buildTypes {
         release { isMinifyEnabled = false }
@@ -23,7 +27,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 dependencies {

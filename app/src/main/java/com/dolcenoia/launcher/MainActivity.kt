@@ -118,28 +118,31 @@ class MainActivity : ComponentActivity() {
         val ai = AppCatalog.AI_CHOICES.find { it.id == prefs.aiChoice }
         val music = AppCatalog.MUSIC_CHOICES.find { it.id == prefs.musicChoice }
         val ctx = this@MainActivity
+        // The locked-down core apps. Remembered so opening the PIN dialog doesn't redo these system
+        // lookups; key(refresh) in onCreate still rebuilds the screen on every resume.
+        val core = remember { prefs.coreApps ?: AppCatalog.detectCoreApps(ctx) }
         // 3x4 grid, in reading order: talk / see & go / plan / the rest.
-        val tiles = listOf(
-            Tile("Phone", Icons.Rounded.Phone, AppCatalog.launchIntent(ctx, AppCatalog.dialerPackage(ctx))),
-            Tile("Messages", Icons.Rounded.Sms, AppCatalog.launchIntent(ctx, AppCatalog.smsPackage(ctx))),
+        val tiles = remember { listOf(
+            Tile("Phone", Icons.Rounded.Phone, AppCatalog.launchIntent(ctx, core.dialer)),
+            Tile("Messages", Icons.Rounded.Sms, AppCatalog.launchIntent(ctx, core.sms)),
             Tile("Contacts", Icons.Rounded.Contacts, AppCatalog.launchIntent(ctx, AppCatalog.CONTACTS)),
-            Tile("Camera", Icons.Rounded.CameraAlt, AppCatalog.cameraPackage(ctx)?.let { AppCatalog.cameraIntent(it) }),
+            Tile("Camera", Icons.Rounded.CameraAlt, core.camera?.let { AppCatalog.cameraIntent(it) }),
             Tile("Photos", Icons.Rounded.Photo, AppCatalog.launchIntent(ctx, AppCatalog.PHOTOS)),
             Tile("Maps", Icons.Rounded.Map, AppCatalog.launchIntent(ctx, AppCatalog.MAPS)),
             Tile("Calendar", Icons.Rounded.CalendarMonth, AppCatalog.launchIntent(ctx, AppCatalog.CALENDAR)),
             Tile("Keep", Icons.Rounded.StickyNote2, AppCatalog.launchIntent(ctx, AppCatalog.KEEP)),
-            Tile("Clock", Icons.Rounded.Alarm, AppCatalog.launchIntent(ctx, AppCatalog.clockPackage(ctx))),
+            Tile("Clock", Icons.Rounded.Alarm, AppCatalog.launchIntent(ctx, core.clock)),
             Tile(music?.short ?: "Music", Icons.Rounded.MusicNote, AppCatalog.launchIntent(ctx, music?.packageName)),
             Tile(ai?.short ?: "AI", Icons.Rounded.AutoAwesome, AppCatalog.launchIntent(ctx, ai?.packageName)),
-            Tile("Calculator", Icons.Rounded.Calculate, AppCatalog.launchIntent(ctx, AppCatalog.calculatorPackage(ctx))),
-        )
+            Tile("Calculator", Icons.Rounded.Calculate, AppCatalog.launchIntent(ctx, core.calculator)),
+        ) }
 
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 // Tap the clock to open the Clock app; long-press for admin.
                 Clock(Modifier.weight(1f).pointerInput(Unit) {
                     detectTapGestures(
-                        onTap = { open(AppCatalog.launchIntent(ctx, AppCatalog.clockPackage(ctx))) },
+                        onTap = { open(AppCatalog.launchIntent(ctx, core.clock)) },
                         onLongPress = { showPin = true },
                     )
                 })
@@ -355,6 +358,15 @@ class MainActivity : ComponentActivity() {
                 OutlinedButton(onClick = {
                     open(AppCatalog.launchIntent(this@MainActivity, AppCatalog.PLAY_STORE), tempAllow = AppCatalog.PLAY_STORE)
                 }) { Text("Open Play Store (updates)") }
+            }
+            Section("Phone, Messages & Camera") {
+                Text(
+                    "These are fixed when you lock down. If you change the default Phone or Messages app in Settings, tap this to use the new one.",
+                    color = Color.Gray, fontSize = 13.sp,
+                )
+                OutlinedButton(onClick = { kiosk.redetectCoreApps(prefs); toast("Core apps updated") }) {
+                    Text("Use current default apps")
+                }
             }
             Section("Change PIN") {
                 PinSetter { prefs.setPin(it); toast("PIN changed") }

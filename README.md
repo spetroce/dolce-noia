@@ -24,6 +24,8 @@ There is no browser, no Play Store and no other apps. A PIN-protected admin scre
 ## How it works
 - **Launcher.** Dolce Noia replaces the home screen with a 3×4 grid of icons, a large clock, and a flashlight button and Settings gear in the top corner. Tap the clock to open the Clock app.
 - **Device owner + lock-task mode.** Android's built-in kiosk system blocks every app that isn't on the allowlist. Links that try to open a browser or the Play Store just don't open.
+- **Other apps are suspended.** While locked down, every app that isn't allowed, and every web browser, is paused (suspended). That stops an allowed app from showing a browser tab inside itself. Suspended apps keep their data and come back when you exit lockdown.
+- **No back doors.** While locked down, factory reset from Settings, USB debugging, safe mode and new users are all blocked. Exiting lockdown lifts these.
 - **Admin mode.** Long-press the clock, then enter your PIN.
 
 ## 1. Build it
@@ -35,6 +37,8 @@ Or from a terminal (needs JDK 17–21 and the Android SDK, with `ANDROID_HOME` o
 ```
 ./gradlew assembleDebug testDebugUnitTest
 ```
+
+For development only, `-PkeepAdbWhileLocked=true` builds a version that leaves USB debugging working during lockdown, so you can test with adb. Don't put that build on a real phone: adb can end the lockdown.
 
 ## 2. Install on a phone (one time, needs a computer)
 Android allows device-owner apps only on a phone with **no accounts on it yet**.
@@ -60,11 +64,17 @@ After 5 wrong PINs in a row, PIN entry pauses for 30 seconds, doubling with each
 - Switch your AI or music app. Only one of each can be picked.
 - Open the Play Store temporarily for installs and updates. Access ends when you go back home.
 - Change your PIN.
+- **Use current default apps.** The Phone, Messages, Camera, Clock and Calculator apps are fixed when you lock down, so changing a default in Settings can't sneak another app in. If you really do switch, say, your texting app, change the default in Settings and then tap this.
 - **Exit lockdown**, or **Remove Dolce Noia completely** so it can be uninstalled.
+
+**Forgot the PIN?** Factory reset from Settings is blocked while locked down, so the only way out is to erase the phone from its recovery menu (hold the power and volume buttons while it starts; the exact buttons vary by brand). That wipes the phone.
+
+**Updating Dolce Noia** needs USB debugging, which is off during lockdown. Exit lockdown first, install the update with `adb install -r app-debug.apk`, then lock it down again.
 
 ## Notes and known gaps
 - **Untested on real hardware.** Expect small fixes for specific phone brands. Samsung in particular uses its own in-call and contacts apps; see `AppCatalog.SYSTEM_SUPPORT`.
 - Background app updates still run normally.
 - Settings is always available (gear icon). Apps opened from inside Settings are still blocked.
+- **Android 14 (at least the August 2023 build used for testing):** if the phone restarts while locked down, Android keeps the restrictions above (no factory reset from Settings, no USB debugging, no safe mode, no new users) even after you exit lockdown or remove Dolce Noia. This is an Android bug; Android 15 clears them correctly. See `Kiosk.restrictions`.
 - The AI app's web search is the one way left to get information from the web. That's by design.
 - Package names live in `AppCatalog.kt`. Edit them there if an app's ID changes.
