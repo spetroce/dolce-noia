@@ -65,4 +65,3 @@ Suggested order: Easy mode first, Strict on-phone setup later.
       Android 9 phone where Chrome may be the WebView provider (Chrome is suspended under lockdown).
 - [ ] Check the flashlight button switches to "off" when the Camera app takes the flash (couldn't be
       exercised on the emulator).
-- [ ] Update the launcher icon: it still shows a 3×3 grid; the home screen is now 3×4.

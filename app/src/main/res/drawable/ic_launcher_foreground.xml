@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dolce Noia icon: the 3x3 home screen, with you (amber) at the centre. -->
+<!-- Dolce Noia icon. Alba con rondine: the sun rising over calm water, a swallow gliding up and away. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#F5F5F2" android:pathData="M33,38 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:fillColor="#F5F5F2" android:pathData="M49,38 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:fillColor="#F5F5F2" android:pathData="M65,38 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:fillColor="#F5F5F2" android:pathData="M33,54 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:fillColor="#F5F5F2" android:pathData="M65,54 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:fillColor="#F5F5F2" android:pathData="M33,70 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:fillColor="#F5F5F2" android:pathData="M49,70 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:fillColor="#F5F5F2" android:pathData="M65,70 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:fillColor="#FFB020" android:pathData="M46.5,54 a7.5,7.5 0 1,0 15,0 a7.5,7.5 0 1,0 -15,0"/>
+    <!-- Swallow -->
+    <path android:strokeColor="#24486E" android:strokeWidth="2.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M58,35 Q62,30.5 66,34 Q70,30.5 75,31"/>
+    <!-- Rising sun -->
+    <path android:fillColor="#E8742A" android:pathData="M39,56 A15,15 0 0 1 69,56 Z"/>
+    <!-- Horizon and water -->
+    <path android:fillColor="#24486E" android:pathData="M28,59 h52 a2,2 0 0 1 0,4 h-52 a2,2 0 0 1 0,-4 z"/>
+    <path android:fillColor="#24486E" android:pathData="M38,67 h32 a2,2 0 0 1 0,4 h-32 a2,2 0 0 1 0,-4 z"/>
+    <path android:fillColor="#24486E" android:pathData="M48,75 h12 a2,2 0 0 1 0,4 h-12 a2,2 0 0 1 0,-4 z"/>
 </vector>
