@@ -1,0 +1,25 @@
+{
+  "name": "dolce-noia-setup",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "tsc --noEmit && node --test --experimental-strip-types test/*.test.ts"
+  },
+  "dependencies": {
+    "@yume-chan/adb": "^2.6.4",
+    "@yume-chan/adb-credential-web": "^2.1.0",
+    "@yume-chan/adb-daemon-webusb": "^2.3.2",
+    "@yume-chan/android-bin": "^2.1.0",
+    "@yume-chan/stream-extra": "^2.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/w3c-web-usb": "^1.0.14",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

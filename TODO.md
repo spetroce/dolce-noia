@@ -1,47 +1,40 @@
 # TODO
 
-## Easier install (no computer)
+## Easier install
 
-Today, setup needs a computer (`adb`) and a phone with no accounts on it. Few people will do that.
-Android deliberately won't let a store-installed app take full control of a phone by itself, so the
-plan is two levels of protection rather than one easier route to the current lockdown.
+Decision: keep the device-owner lockdown as the only mode. A softer "Easy mode" (accessibility
+service and notification listener, no computer) was considered and dropped: it's a speed bump
+anyone can turn off in Settings, and that isn't what Dolce Noia is for. Instead, make the one-time
+computer step easy.
 
-### Easy mode: install from the Play Store, no computer, no reset
-The default store experience. The app walks the user through a few permission screens.
+### Setup web page (`setup-web/`)
+A page that runs in Chrome or Edge on any computer and talks to the phone over USB (WebUSB, via
+Tango/ya-webadb). Nothing to install on the computer, no factory reset.
 
-- [ ] Dolce Noia as the home screen (as today).
-- [ ] Accessibility service: when a blocked app or a browser tab (e.g. a Chrome Custom Tab inside an
-      allowed app) comes to the front, send the user back Home.
-- [ ] Notification listener: cancel notifications from blocked apps (Instagram, etc.).
-- [ ] First-launch flow: choose Easy or Strict, then step-by-step permission screens with deep links
-      into the right Settings pages.
-- [ ] Play Store prominent-disclosure screen for the accessibility service.
+- [x] Guided steps: USB debugging (with Samsung, Xiaomi, OnePlus/OPPO notes), connect, check the
+      phone, set device owner, finish on the phone.
+- [x] Phone check that re-runs every few seconds: Android version, other device owner, app
+      installed, extra users/profiles, accounts listed by name.
+- [x] Install the app from an `.apk` file through the page.
+- [x] Clear messages for each `dpm` failure; one retry for the stale-admin "Not active admin" case.
+- [x] Unit tests, plus the full flow tested against an Android 15 emulator through a dev-only adb
+      bridge.
+- [x] GitHub Pages workflow.
+- [ ] Test the WebUSB connection on a real phone, from Windows, Mac and Linux. (The emulator can't
+      be reached over WebUSB, so this part is untested.)
+- [ ] Turn on GitHub Pages for the repo (Settings → Pages → Source: GitHub Actions) and link the
+      page from the README and the Play listing.
+- [ ] Set `PLAY_URL` in `setup-web/src/main.ts` once the app is on the Play Store.
+- [ ] Find out which app accounts can't be removed from Settings (WhatsApp? Samsung?) and
+      whether they block `set-device-owner`. Today the page says to uninstall such apps for a minute.
+- [ ] Check the Samsung and Xiaomi menu paths in the guide on real phones.
+- [ ] Windows: confirm which phones need a maker's USB driver for WebUSB, and link the drivers.
 
-Trade-off: it's a speed bump, not a lock. Turning off the permission in Settings, uninstalling, or
-booting into safe mode gets around it. Fine for adults choosing it for themselves; not enough for a
-parent locking down a child's phone.
-
-Risk: Google reviews non-accessibility uses of the accessibility service closely. Some focus and
-wellbeing apps are approved, but approval isn't guaranteed.
-
-### Strict mode: today's device-owner lockdown, set up on the phone itself
+### Later: setup on the phone itself, no computer
 - [ ] On-phone setup over Wireless debugging (Android 11+, needs Wi-Fi), the way Shizuku does it:
       the app guides the user to turn on Developer options and Wireless debugging, the user enters
       the pairing code, and the app runs `dpm set-device-owner` against the phone's own adb.
-      Needs an adb client library that supports pairing.
-- [ ] The guide must still have the user remove every account for that one step
-      (Settings → Accounts), then sign back in afterwards.
-- [ ] Keep the existing paths: a computer with `adb`, and (optionally) a setup QR code scanned on a
-      freshly reset phone (tap the welcome screen 6 times).
-
-| | Easy | Strict |
-|---|---|---|
-| Install | Play Store, a few taps | Play Store, then a guided ~10-minute setup |
-| Remove accounts / reset | No | Remove accounts temporarily |
-| Can be undone without the PIN | Yes, with effort | No |
-| Good for | Adults choosing it for themselves | Parents, or "I really mean it" |
-
-Suggested order: Easy mode first, Strict on-phone setup later.
+      Needs an adb client library that supports pairing. Same account and user rules as above.
 
 ## Open decisions
 
@@ -54,9 +47,9 @@ Suggested order: Easy mode first, Strict on-phone setup later.
 
 ## Smaller items
 
-- [ ] Setup screen and README: "Sign into your AI and music apps before locking down." Browsers and
+- [ ] App setup screen: "Sign into your AI and music apps before locking down." Browsers and
       Gmail are suspended under lockdown, so email-link and browser-based logins fail afterwards.
-- [ ] README: document removing all accounts as an alternative to a full factory reset.
+      (The setup web page already says this on its last step.)
 - [ ] Test that a suspended app's notifications (e.g. Instagram) are hidden during lockdown and come
       back on exit. Not yet verified; needs a test app that posts a notification.
 - [ ] Test a full Google sign-in from Settings while locked down (2-step verification may try to open

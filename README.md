@@ -41,16 +41,28 @@ Or from a terminal (needs JDK 17–21 and the Android SDK, with `ANDROID_HOME` o
 For development only, `-PkeepAdbWhileLocked=true` builds a version that leaves USB debugging working during lockdown, so you can test with adb. Don't put that build on a real phone: adb can end the lockdown.
 
 ## 2. Install on a phone (one time, needs a computer)
-Android allows device-owner apps only on a phone with **no accounts on it yet**.
+Android lets an app become device owner only while the phone has **one user and no accounts**.
+There's no need to factory-reset: sign out of every account for a minute, then sign back in.
 
-1. Factory-reset the phone. During setup, **skip Google sign-in**.
-2. Turn on Developer options (tap **Settings → About → Build number** 7 times), then turn on **USB debugging**.
+**Easiest: the setup page.** [`setup-web/`](setup-web/) is a web page that does this over USB
+from Chrome or Edge, with nothing to install on the computer. It walks through USB debugging,
+lists the accounts and extra users to remove (and notices when they're gone), installs the app
+from an `.apk` if needed, and makes Dolce Noia the device owner. See
+[setup-web/README.md](setup-web/README.md) to run or deploy it.
+
+**By hand, with `adb`:**
+1. Turn on Developer options (tap **Settings → About → Build number** 7 times), then turn on **USB debugging**.
+2. Remove every account (**Settings → Passwords & accounts**), plus any extra users, work profile,
+   Secure Folder, Dual apps or Private space.
 3. Connect the phone to your computer and run:
    ```
    adb install app-debug.apk
    adb shell dpm set-device-owner com.dolcenoia.launcher/.AdminReceiver
    ```
-4. Open Dolce Noia and set it as the home app.
+   Install first: running `set-device-owner` before the app is installed can leave a stale admin
+   record, and later attempts then fail with "Not active admin". Fix that with
+   `adb shell dpm set-active-admin com.dolcenoia.launcher/.AdminReceiver` and run it again.
+4. Sign back into your accounts, then open Dolce Noia and set it as the home app.
 5. On the setup screen:
    - Use **Open Settings** to sign into your Google account and Wi-Fi.
    - Pick your AI app and your music app, and install them if needed.
