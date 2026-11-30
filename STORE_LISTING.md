@@ -15,7 +15,7 @@ Your phone should help you get through the day, not take over it. Dolce Noia tur
 *Dolce noia* is Italian for "sweet boredom." Without the feeds, your phone gets a little boring, so it stays in your pocket and you get your time back.
 
 **What you keep**
-• Phone, Messages and Google Contacts
+• Phone, Messages, Google Meet video calls and Google Contacts
 • Camera and Google Photos
 • Google Maps
 • Google Calendar and Google Keep
@@ -24,12 +24,13 @@ Your phone should help you get through the day, not take over it. Dolce Noia tur
 • Settings, for Wi-Fi and Bluetooth
 • One AI assistant of your choice: Claude, Gemini or Grok
 • One music app of your choice: Spotify or YouTube Music
+• A Tools page for the apps your work and errands need: an authenticator, Outlook, Teams, your bank. Added behind your PIN; browsers, games and feeds can't be added
 
 **What's gone**
 No web browser. No app store. No social media, games or feeds. Apps that aren't on the list can't be opened, even from a link.
 
 **A home screen with nothing to scroll**
-Twelve apps in a clean 3×4 grid, a large clock, a flashlight button, and nothing else.
+Twelve apps in a clean 3×4 grid, a large clock and a flashlight button. Swipe once for your Tools. Nothing else.
 
 **Locked in by design**
 Dolce Noia uses Android's built-in kiosk mode, so the limits hold. If you need to change your picks, install an update or turn the lockdown off, open the admin screen with your PIN.

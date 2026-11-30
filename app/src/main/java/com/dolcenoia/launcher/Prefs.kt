@@ -35,6 +35,11 @@ class Prefs(context: Context) {
             listOf(dialer, sms, camera, clock, calculator, settings).joinToString("|") { it.orEmpty() }
         }).apply()
 
+    /** The Tools page, in the order shown. Only changed from screens behind the PIN. */
+    var tools: List<String>
+        get() = Tools.decode(sp.getString("tools", null))
+        set(v) = sp.edit().putString("tools", Tools.encode(v)).apply()
+
     /** Apps this app suspended for the lockdown, so they can all be restored. */
     var suspendedPackages: Set<String>
         get() = sp.getStringSet("suspended", null)?.toSet() ?: emptySet()

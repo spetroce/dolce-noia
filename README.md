@@ -16,13 +16,16 @@ Dolce Noia turns any Android 9+ phone into a minimal phone. Only these apps can 
 
 | Always allowed | Pick one |
 |---|---|
-| Phone, Messages, Contacts, Camera, Clock, Calculator, Google Maps, Google Photos, Google Calendar, Google Keep, Settings, plus a flashlight | **AI:** Claude, Gemini or Grok |
+| Phone, Messages, Google Meet, Contacts, Camera, Clock, Calculator, Google Maps, Google Photos, Google Calendar, Google Keep, Settings, plus a flashlight | **AI:** Claude, Gemini or Grok |
 | | **Music:** Spotify or YouTube Music |
+| | **Tools page:** any apps the PIN holder adds for work and errands, like an authenticator, Outlook, Teams or a banking app |
 
-There is no browser, no Play Store and no other apps. A PIN-protected admin screen lets you change your picks, install updates, or turn the lockdown off.
+There is no browser, no Play Store and nothing with an endless feed. A PIN-protected admin screen lets you change your picks, edit the Tools page, install updates, or turn the lockdown off.
 
 ## How it works
 - **Launcher.** Dolce Noia replaces the home screen with a 3×4 grid of icons, a large clock, and a flashlight button and Settings gear in the top corner. Tap the clock to open the Clock app.
+- **Tools page.** Swipe right from the main page for a second page of apps the PIN holder chose (**Edit** asks for the PIN). The rule is "tools, not feeds": browsers, app stores, games, social and video feeds, and extra AI or music apps can't be added, since any one of them would undo the lockdown. Suggestions cover the usual work and errand apps (Microsoft and Google Authenticator, Duo, Okta, Outlook, Teams, Gmail, Slack, Zoom, Wallet, Drive, Translate, Uber, Lyft), apps for things you own (Google Home, Pixel Buds, Tesla), and major US banks and payment apps, which are only suggested if they're already installed. Any other bank can be added from the list of apps on the phone. Choosing one that isn't installed opens its Play Store page and puts it on the page once installed. See `Tools.kt`.
+- **Wi-Fi sign-in works.** The "Sign in to Wi-Fi network" screen for hotel, airport and cafe Wi-Fi is allowed. It only appears when a network asks for a login, and has no address bar.
 - **Device owner + lock-task mode.** Android's built-in kiosk system blocks every app that isn't on the allowlist. Links that try to open a browser or the Play Store just don't open.
 - **Other apps are suspended.** While locked down, every app that isn't allowed, and every web browser, is paused (suspended). That stops an allowed app from showing a browser tab inside itself. Suspended apps keep their data and come back when you exit lockdown.
 - **No back doors.** While locked down, factory reset from Settings, USB debugging, safe mode and new users are all blocked. Exiting lockdown lifts these.
@@ -66,7 +69,9 @@ from an `.apk` if needed, and makes Dolce Noia the device owner. See
 5. On the setup screen:
    - Use **Open Settings** to sign into your Google account and Wi-Fi.
    - Pick your AI app and your music app, and install them if needed.
-   - Install Maps, Photos, Contacts, Calendar and Keep if they're missing.
+   - Install Maps, Photos, Contacts, Calendar, Keep and Meet if they're missing.
+   - Optionally, **Choose tools** for the Tools page, and sign into those apps now: sign-ins that
+     need a web browser won't work once the phone is locked down.
    - Set a PIN.
 6. Tap **Lock it down**.
 
@@ -74,6 +79,7 @@ from an `.apk` if needed, and makes Dolce Noia the device owner. See
 After 5 wrong PINs in a row, PIN entry pauses for 30 seconds, doubling with each further miss up to 15 minutes. Restarting the phone doesn't skip the wait.
 
 - Switch your AI or music app. Only one of each can be picked.
+- Edit the Tools page (also reachable from **Edit** on the Tools page itself).
 - Open the Play Store temporarily for installs and updates. Access ends when you go back home.
 - Change your PIN.
 - **Use current default apps.** The Phone, Messages, Camera, Clock and Calculator apps are fixed when you lock down, so changing a default in Settings can't sneak another app in. If you really do switch, say, your texting app, change the default in Settings and then tap this.

@@ -45,6 +45,27 @@ Tango/ya-webadb). Nothing to install on the computer, no factory reset.
       keep all (current code) / skip the debugging and factory-reset blocks on 14 (recommended) /
       skip all four on 14. See `Kiosk.restrictions`.
 
+## Tools page, Meet and Wi-Fi sign-in (added)
+
+Done: Meet replaced the Clock tile (the big clock opens the Clock app); a Tools page one swipe to
+the right, edited behind the PIN, with "tools, not feeds" rules (`Tools.kt`, unit-tested); the
+"Sign in to Wi-Fi network" screen is allowed. Tested on the Android 15 emulator: added apps open
+while locked, removed ones are blocked, Chrome/YouTube/Google app can't be added, Home and Back
+return to the main page, and a fake hotel Wi-Fi login opened from the notification while locked.
+
+- [ ] Confirm Google Meet's package (`com.google.android.apps.tachyon`) on a real phone; the
+      emulator image doesn't include Meet.
+- [ ] Real-phone checks: Microsoft Authenticator push approvals, Outlook/Teams sign-in (they may try
+      to open a browser tab, which is blocked), Google Wallet tap-to-pay.
+- [ ] Apps that aren't on the Tools page are suspended during lockdown. Check whether that stops
+      background features (Tesla phone key, Pixel Buds settings, Google Home routines) for people
+      who haven't added them, and if so, say so in the editor.
+- [ ] Check the hotspot works while locked (Quick Settings tile and Settings). Some carriers run an
+      entitlement check from their own app, which lock-task mode may block.
+- [ ] Decide on a link viewer for QR codes and links in texts (idea 3; not started).
+- [ ] Work profiles (Intune/Company Portal enrollment) can't coexist with Dolce Noia as device
+      owner. Document this for people whose employer requires one.
+
 ## Smaller items
 
 - [ ] App setup screen: "Sign into your AI and music apps before locking down." Browsers and

@@ -9,10 +9,17 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +34,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,10 +51,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-private enum class Screen { Setup, Home, Admin }
+private enum class Screen { Setup, Home, Admin, ToolsEditor }
+
+private const val TOOLS_PAGE = 0
+private const val MAIN_PAGE = 1
 
 private data class Tile(val label: String, val icon: ImageVector, val intent: Intent?)
 
@@ -52,6 +70,8 @@ class MainActivity : ComponentActivity() {
     private var screen by mutableStateOf(Screen.Setup)
     /** Bumped on every resume so installed/not-installed states refresh. */
     private var refresh by mutableIntStateOf(0)
+    /** Bumped when the Home button is pressed while this screen is already showing. */
+    private var homePressed by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +91,7 @@ class MainActivity : ComponentActivity() {
                             Screen.Setup -> SetupScreen()
                             Screen.Home -> HomeScreen()
                             Screen.Admin -> AdminScreen()
+                            Screen.ToolsEditor -> ToolsEditorScreen()
                         }
                     }
                 }
@@ -93,6 +114,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Home pressed while already home: go back to the main page from the Tools page.
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) homePressed++
+    }
+
     /** Opens an app. [tempAllow] briefly adds a package to the allowlist (admin only). */
     private fun open(intent: Intent?, tempAllow: String? = null) {
         if (intent == null) { toast("That app isn't installed"); return }
@@ -110,40 +137,77 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- HOME
 
+    /** Who the PIN dialog is for. */
+    private enum class PinFor { Admin, Tools }
+
     @Composable
     private fun HomeScreen() {
-        var showPin by remember { mutableStateOf(false) }
-        BackHandler { /* home screen: back does nothing */ }
+        var pinFor by remember { mutableStateOf<PinFor?>(null) }
+        val pager = rememberPagerState(initialPage = MAIN_PAGE) { 2 }
+        val scope = rememberCoroutineScope()
+        BackHandler { if (pager.currentPage != MAIN_PAGE) scope.launch { pager.animateScrollToPage(MAIN_PAGE) } }
+        LaunchedEffect(homePressed) { if (pager.currentPage != MAIN_PAGE) pager.animateScrollToPage(MAIN_PAGE) }
 
+        Box(Modifier.fillMaxSize()) {
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+                if (page == TOOLS_PAGE) ToolsPage(onEdit = { pinFor = PinFor.Tools })
+                else MainPage(onAdmin = { pinFor = PinFor.Admin })
+            }
+            PageDots(pager.currentPage, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 10.dp))
+        }
+
+        pinFor?.let { target ->
+            PinDialog(onDismiss = { pinFor = null }, onSuccess = {
+                pinFor = null
+                screen = if (target == PinFor.Tools) Screen.ToolsEditor else Screen.Admin
+            })
+        }
+    }
+
+    @Composable
+    private fun PageDots(current: Int, modifier: Modifier) {
+        Row(
+            modifier.semantics { contentDescription = if (current == TOOLS_PAGE) "Tools page" else "Main page. Swipe right for Tools" },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            repeat(2) { i ->
+                Box(Modifier.size(7.dp).clip(CircleShape).background(if (i == current) Color.White else Color(0xFF48484A)))
+            }
+        }
+    }
+
+    @Composable
+    private fun MainPage(onAdmin: () -> Unit) {
         val ai = AppCatalog.AI_CHOICES.find { it.id == prefs.aiChoice }
         val music = AppCatalog.MUSIC_CHOICES.find { it.id == prefs.musicChoice }
         val ctx = this@MainActivity
         // The locked-down core apps. Remembered so opening the PIN dialog doesn't redo these system
         // lookups; key(refresh) in onCreate still rebuilds the screen on every resume.
         val core = remember { prefs.coreApps ?: AppCatalog.detectCoreApps(ctx) }
-        // 3x4 grid, in reading order: talk / see & go / plan / the rest.
+        // 3x4 grid, in reading order: talk / see / go & plan / the rest. The Clock app is the big
+        // clock at the top, so it doesn't need a tile.
         val tiles = remember { listOf(
             Tile("Phone", Icons.Rounded.Phone, AppCatalog.launchIntent(ctx, core.dialer)),
             Tile("Messages", Icons.Rounded.Sms, AppCatalog.launchIntent(ctx, core.sms)),
+            Tile("Meet", Icons.Rounded.VideoCall, AppCatalog.launchIntent(ctx, AppCatalog.MEET)),
             Tile("Contacts", Icons.Rounded.Contacts, AppCatalog.launchIntent(ctx, AppCatalog.CONTACTS)),
             Tile("Camera", Icons.Rounded.CameraAlt, core.camera?.let { AppCatalog.cameraIntent(it) }),
             Tile("Photos", Icons.Rounded.Photo, AppCatalog.launchIntent(ctx, AppCatalog.PHOTOS)),
             Tile("Maps", Icons.Rounded.Map, AppCatalog.launchIntent(ctx, AppCatalog.MAPS)),
             Tile("Calendar", Icons.Rounded.CalendarMonth, AppCatalog.launchIntent(ctx, AppCatalog.CALENDAR)),
             Tile("Keep", Icons.Rounded.StickyNote2, AppCatalog.launchIntent(ctx, AppCatalog.KEEP)),
-            Tile("Clock", Icons.Rounded.Alarm, AppCatalog.launchIntent(ctx, core.clock)),
             Tile(music?.short ?: "Music", Icons.Rounded.MusicNote, AppCatalog.launchIntent(ctx, music?.packageName)),
             Tile(ai?.short ?: "AI", Icons.Rounded.AutoAwesome, AppCatalog.launchIntent(ctx, ai?.packageName)),
             Tile("Calculator", Icons.Rounded.Calculate, AppCatalog.launchIntent(ctx, core.calculator)),
         ) }
 
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp)) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                // Tap the clock to open the Clock app; long-press for admin.
+                // Tap the clock to open the Clock app (alarms, timers); long-press for admin.
                 Clock(Modifier.weight(1f).pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { open(AppCatalog.launchIntent(ctx, core.clock)) },
-                        onLongPress = { showPin = true },
+                        onLongPress = { onAdmin() },
                     )
                 })
                 if (torch.available) FlashlightButton()
@@ -167,10 +231,50 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
 
-        if (showPin) PinDialog(onDismiss = { showPin = false }, onSuccess = {
-            showPin = false; screen = Screen.Admin
-        })
+    /** The page to the left of the main page: apps the PIN holder added for work and errands. */
+    @Composable
+    private fun ToolsPage(onEdit: () -> Unit) {
+        val ctx = this@MainActivity
+        val tools = remember { prefs.tools.map { pkg -> ToolTile(pkg, AppCatalog.appLabel(ctx, pkg), AppCatalog.launchIntent(ctx, pkg)) } }
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tools", fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White, modifier = Modifier.weight(1f))
+                TextButton(onClick = onEdit) { Text("Edit", color = Color.Gray, fontSize = 16.sp) }
+            }
+            Text("For work and getting things done", fontSize = 16.sp, color = Color.Gray)
+            Spacer(Modifier.height(24.dp))
+            if (tools.isEmpty()) {
+                Text(
+                    "Nothing here yet. Tap Edit and enter the PIN to add apps you need, like an authenticator, " +
+                        "work email, Teams or your bank.",
+                    color = Color.Gray, fontSize = 16.sp, lineHeight = 22.sp,
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(tools, key = { it.packageName }) { tool ->
+                        AppTile(
+                            Tile(tool.label ?: tool.packageName, Icons.Rounded.Apps, tool.intent),
+                            Modifier.aspectRatio(1f),
+                            image = appIcon(tool.packageName),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private data class ToolTile(val packageName: String, val label: String?, val intent: Intent?)
+
+    /** An app's own icon, in grey to match the calm home screen. */
+    @Composable
+    private fun appIcon(pkg: String): ImageBitmap? = remember(pkg) {
+        runCatching { packageManager.getApplicationIcon(pkg).toBitmap(144, 144).asImageBitmap() }.getOrNull()
     }
 
     @Composable
@@ -208,7 +312,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun AppTile(tile: Tile, modifier: Modifier) {
+    private fun AppTile(tile: Tile, modifier: Modifier, image: ImageBitmap? = null) {
         val available = tile.intent != null
         Column(
             modifier
@@ -220,7 +324,14 @@ class MainActivity : ComponentActivity() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
+            if (image != null) {
+                Image(
+                    image, contentDescription = null, modifier = Modifier.size(40.dp),
+                    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
+                )
+            } else {
+                Icon(tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 tile.label, fontSize = 13.sp, color = Color.White,
@@ -274,7 +385,7 @@ class MainActivity : ComponentActivity() {
             Section("1. Device owner") {
                 if (owner) Text("✓ Ready")
                 else {
-                    Text("Not set yet. On a freshly reset phone (no accounts added), connect to a computer and run:")
+                    Text("Not set yet. Use the Dolce Noia setup page on a computer (it walks you through it), or with the phone signed out of all accounts, run:")
                     SelectionContainer {
                         Text(
                             "adb shell dpm set-device-owner com.dolcenoia.launcher/.AdminReceiver",
@@ -305,6 +416,17 @@ class MainActivity : ComponentActivity() {
                 CoreRow("Google Contacts", AppCatalog.CONTACTS, installable = true)
                 CoreRow("Google Calendar", AppCatalog.CALENDAR, installable = true)
                 CoreRow("Google Keep", AppCatalog.KEEP, installable = true)
+                CoreRow("Google Meet", AppCatalog.MEET, installable = true)
+            }
+
+            Section("Tools page (optional)") {
+                val count = prefs.tools.size
+                Text(
+                    if (count == 0) "A second page for work and errands: an authenticator, work email, Teams, your bank."
+                    else "$count app${if (count == 1) "" else "s"} on the Tools page.",
+                    color = Color.Gray, fontSize = 13.sp,
+                )
+                OutlinedButton(onClick = { screen = Screen.ToolsEditor }) { Text("Choose tools") }
             }
 
             Section("5. Wi-Fi & accounts") {
@@ -353,6 +475,10 @@ class MainActivity : ComponentActivity() {
                     onPick = { music = it; prefs.musicChoice = it; kiosk.applyAllowlist(prefs) },
                     onInstall = { open(AppCatalog.playStorePage(it), tempAllow = AppCatalog.PLAY_STORE) })
             }
+            Section("Tools page") {
+                Text("Apps for work and errands, one swipe to the right of the main page.", color = Color.Gray, fontSize = 13.sp)
+                OutlinedButton(onClick = { screen = Screen.ToolsEditor }) { Text("Edit Tools page") }
+            }
             Section("Temporary access") {
                 Text("Access ends as soon as you return to the home screen.", color = Color.Gray, fontSize = 13.sp)
                 OutlinedButton(onClick = {
@@ -385,7 +511,7 @@ class MainActivity : ComponentActivity() {
         if (confirmRemove) AlertDialog(
             onDismissRequest = { confirmRemove = false },
             title = { Text("Remove Dolce Noia?") },
-            text = { Text("This turns off all restrictions so the app can be uninstalled. Setting it up again needs a factory reset and a computer.") },
+            text = { Text("This turns off all restrictions so the app can be uninstalled. Setting it up again needs a computer.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false
@@ -395,6 +521,99 @@ class MainActivity : ComponentActivity() {
             },
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
         )
+    }
+
+    // ---------------------------------------------------------------- TOOLS EDITOR
+
+    @Composable
+    private fun ToolsEditorScreen() {
+        val ctx = this@MainActivity
+        val back = if (prefs.kioskEnabled) Screen.Home else Screen.Setup
+        BackHandler { screen = back }
+        var tools by remember { mutableStateOf(prefs.tools) }
+        val candidates = remember { AppCatalog.toolCandidates(ctx, prefs) }
+        var showBlocked by remember { mutableStateOf(false) }
+        fun save(list: List<String>) {
+            tools = list
+            prefs.tools = list
+            kiosk.applyAllowlist(prefs)
+        }
+        val suggested = Tools.SUGGESTED.map { it.packageName }.toSet()
+        val byPackage = candidates.associateBy { it.packageName }
+
+        Column(
+            Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("Tools page", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Apps for work and errands. Browsers, games, app stores and social or video feeds can't be added: " +
+                    "any one of them would undo the lockdown.",
+                color = Color.Gray, fontSize = 14.sp,
+            )
+
+            Section("On the Tools page") {
+                if (tools.isEmpty()) Text("Nothing yet.", color = Color.Gray)
+                tools.forEachIndexed { i, pkg ->
+                    EditorRow(AppCatalog.appLabel(ctx, pkg) ?: pkg, note = if (installed(pkg)) null else "Not installed yet") {
+                        if (i > 0) IconButton(onClick = { save(tools.toMutableList().apply { add(i - 1, removeAt(i)) }) }) {
+                            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move up")
+                        }
+                        IconButton(onClick = { save(tools - pkg) }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove")
+                        }
+                    }
+                }
+            }
+
+            Section("Suggested") {
+                // Hidden: blocked, or installed but not a candidate (it's already on the main page).
+                val rows = Tools.suggestionsToShow(tools, isInstalled = { installed(it) }) { pkg ->
+                    byPackage[pkg]?.blocked != null || (installed(pkg) && pkg !in byPackage)
+                }
+                if (rows.isEmpty()) Text("All added.", color = Color.Gray)
+                rows.forEach { s ->
+                    val isInstalled = installed(s.packageName)
+                    EditorRow(s.label, note = if (isInstalled) null else "Not installed") {
+                        if (isInstalled) TextButton(onClick = { save(tools + s.packageName) }) { Text("Add") }
+                        else TextButton(onClick = {
+                            // Chosen by the PIN holder, so it goes on the page now and appears once installed.
+                            save(tools + s.packageName)
+                            open(AppCatalog.playStorePage(s.packageName), tempAllow = AppCatalog.PLAY_STORE)
+                        }) { Text("Install") }
+                    }
+                }
+            }
+
+            val others = candidates.filter { it.blocked == null && it.packageName !in tools && it.packageName !in suggested }
+            Section("Other apps on this phone") {
+                if (others.isEmpty()) Text("None.", color = Color.Gray)
+                others.forEach { c ->
+                    EditorRow(c.label) { TextButton(onClick = { save(tools + c.packageName) }) { Text("Add") } }
+                }
+            }
+
+            val blocked = candidates.filter { it.blocked != null }
+            if (blocked.isNotEmpty()) Section("Can't be added") {
+                TextButton(onClick = { showBlocked = !showBlocked }) {
+                    Text(if (showBlocked) "Hide" else "Show ${blocked.size} app${if (blocked.size == 1) "" else "s"}")
+                }
+                if (showBlocked) blocked.forEach { c -> EditorRow(c.label, note = c.blocked?.reason) {} }
+            }
+
+            Button(onClick = { screen = back }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+        }
+    }
+
+    @Composable
+    private fun EditorRow(label: String, note: String? = null, actions: @Composable RowScope.() -> Unit) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label)
+                if (note != null) Text(note, color = Color.Gray, fontSize = 12.sp)
+            }
+            actions()
+        }
     }
 
     // ---------------------------------------------------------------- SHARED PIECES

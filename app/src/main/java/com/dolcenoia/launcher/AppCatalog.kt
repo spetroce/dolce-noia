@@ -43,6 +43,8 @@ object AppCatalog {
     const val CONTACTS = "com.google.android.contacts"
     const val CALENDAR = "com.google.android.calendar"
     const val KEEP = "com.google.android.keep"
+    /** Google Meet on phones (the app that was Google Duo): video calls with numbers and meeting links. */
+    const val MEET = "com.google.android.apps.tachyon"
     const val PLAY_STORE = "com.android.vending"
     private const val DEFAULT_SETTINGS = "com.android.settings"
 
@@ -62,6 +64,10 @@ object AppCatalog {
         "com.google.android.contacts",
         "com.samsung.android.app.contacts",
         "com.android.contacts",
+        // "Sign in to Wi-Fi" screen for hotel, airport and cafe networks. It only opens when the
+        // network asks for a login, has no address bar, and closes once the network is online.
+        "com.google.android.captiveportallogin",
+        "com.android.captiveportallogin",
     )
 
     fun isInstalled(context: Context, pkg: String?): Boolean {
@@ -149,7 +155,7 @@ object AppCatalog {
     )
 
     /** Every app with a web-browser activity or a Custom Tabs service: a way onto the open web. */
-    private fun browserPackages(context: Context): Set<String> {
+    fun browserPackages(context: Context): Set<String> {
         val pm = context.packageManager
         val pages = listOf("http", "https").flatMap { scheme ->
             pm.queryIntentActivities(
@@ -187,6 +193,56 @@ object AppCatalog {
         return (launchable + browsers).toSet() - spared
     }
 
+    private fun isGame(context: Context, pkg: String): Boolean = try {
+        val info = context.packageManager.getApplicationInfo(pkg, 0)
+        @Suppress("DEPRECATION")
+        info.category == ApplicationInfo.CATEGORY_GAME || info.flags and ApplicationInfo.FLAG_IS_GAME != 0
+    } catch (_: PackageManager.NameNotFoundException) { false }
+
+    /** Why [pkg] can't be on the Tools page, or null if it can. */
+    fun toolBlockReason(context: Context, pkg: String, browsers: Set<String> = browserPackages(context)): Tools.Blocked? =
+        Tools.blockReason(pkg, isBrowser = pkg in browsers, isGame = isGame(context, pkg))
+
+    /** An app on this phone that could go on the Tools page. */
+    data class ToolCandidate(val packageName: String, val label: String, val blocked: Tools.Blocked?)
+
+    /**
+     * Every app with a home-screen icon except the ones already allowed anyway,
+     * with the reason it can't be added, if any. Sorted by name.
+     */
+    fun toolCandidates(context: Context, prefs: Prefs): List<ToolCandidate> {
+        val pm = context.packageManager
+        // Already allowed: the main page, this app, and system helpers like SIM Toolkit.
+        val onHome = mainPagePackages(context, prefs).toSet() + context.packageName + SYSTEM_SUPPORT
+        val browsers = browserPackages(context)
+        return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.activityInfo.applicationInfo }
+            .distinctBy { it.packageName }
+            .filter { it.packageName !in onHome }
+            .map { ToolCandidate(it.packageName, it.loadLabel(pm).toString(), toolBlockReason(context, it.packageName, browsers)) }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    fun appLabel(context: Context, pkg: String): String? = try {
+        context.packageManager.getApplicationInfo(pkg, 0).loadLabel(context.packageManager).toString()
+    } catch (_: PackageManager.NameNotFoundException) { null }
+
+    /** The apps behind the main page's tiles, the clock and the gear. */
+    private fun mainPagePackages(context: Context, prefs: Prefs): List<String> {
+        // Phone, Messages, Camera, Clock (also lets alarms ring full-screen), Calculator, Settings (the gear).
+        val coreApps = (prefs.coreApps ?: detectCoreApps(context)).packages
+        return listOfNotNull(
+            MAPS,
+            PHOTOS,
+            CONTACTS,
+            CALENDAR,                    // also lets event reminders open
+            KEEP,
+            MEET,
+            AI_CHOICES.find { it.id == prefs.aiChoice }?.packageName,
+            MUSIC_CHOICES.find { it.id == prefs.musicChoice }?.packageName,
+        ) + coreApps
+    }
+
     /**
      * Every package allowed to run while the phone is locked down.
      *
@@ -196,18 +252,10 @@ object AppCatalog {
      * installed later (e.g. Maps from the Play Store) is already allowed.
      */
     fun allowlist(context: Context, prefs: Prefs, extra: List<String> = emptyList()): List<String> {
-        // Phone, Messages, Camera, Clock (also lets alarms ring full-screen), Calculator, Settings (the gear).
-        val coreApps = (prefs.coreApps ?: detectCoreApps(context)).packages
-        val core = listOfNotNull(
-            context.packageName,
-            MAPS,
-            PHOTOS,
-            CONTACTS,
-            CALENDAR,                    // also lets event reminders open
-            KEEP,
-            AI_CHOICES.find { it.id == prefs.aiChoice }?.packageName,
-            MUSIC_CHOICES.find { it.id == prefs.musicChoice }?.packageName,
-        )
-        return (core + coreApps + SYSTEM_SUPPORT + extra).distinct()
+        // Tools are checked again here, so an app that later turns into a browser (or was saved by
+        // an older version) can't slip through.
+        val browsers = browserPackages(context)
+        val tools = prefs.tools.filter { toolBlockReason(context, it, browsers) == null }
+        return (listOf(context.packageName) + mainPagePackages(context, prefs) + tools + SYSTEM_SUPPORT + extra).distinct()
     }
 }
